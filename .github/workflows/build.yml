@@ -349,6 +349,33 @@ jobs:
           VER=$(awk -F': *' '/^version:/{print $2; exit}' pubspec.yaml)
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
+      # runner 出口 IP 是共享的，Maven Central（repo.maven.apache.org）经常返回 429 Too Many Requests，
+      # 直接导致 AGP / Kotlin 插件解析失败：
+      #   Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.3.20
+      #   Repository 'Gradle Central Plugin Repository' is disabled due to earlier error
+      # 其中最先崩的是 Flutter SDK 里 includeBuild 的 packages/flutter_tools/gradle（独立构建，
+      # 有自己的 settings，工程脚本改不到），只能靠 init script 统一注入镜像。
+      - name: Inject Maven mirror init script
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          if [ -f src/android/gradle/init-mirrors.gradle.kts ]; then
+            cp src/android/gradle/init-mirrors.gradle.kts "$HOME/.gradle/init.d/"
+            echo "已注入 $HOME/.gradle/init.d/init-mirrors.gradle.kts"
+          else
+            echo "::warning::未找到 src/android/gradle/init-mirrors.gradle.kts（源码分支可能较旧），跳过镜像注入"
+          fi
+
+      # 缓存 ~/.gradle：runner 每次都是空机器，全量重下才会把 Maven Central 的限流额度打满
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('src/android/**/*.gradle*', 'src/android/gradle/wrapper/gradle-wrapper.properties', 'src/pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Restore Android signing keystore
         working-directory: src
         env:
