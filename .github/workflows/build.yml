@@ -281,6 +281,25 @@ jobs:
           printf '%s' "$IOS_PROFILE_BASE64" | base64 -d \
             > "$HOME/Library/MobileDevice/Provisioning Profiles/WriterHelperAppStore.mobileprovision"
 
+      # 描述文件与 Runner.entitlements 不匹配时（例如 profile 未包含 Sign In with Apple），
+      # xcodebuild 只报 "doesn't include the ... entitlement"，很难看出 profile 到底有什么能力。
+      # 这里先打印 profile 的名称与 Entitlements，便于和 ios/Runner/Runner.entitlements 对照。
+      - name: Show provisioning profile entitlements
+        if: steps.signing.outputs.skip != 'true'
+        run: |
+          PROFILE="$HOME/Library/MobileDevice/Provisioning Profiles/WriterHelperAppStore.mobileprovision"
+          if [ ! -f "$PROFILE" ]; then
+            echo "::warning::未安装描述文件，后续将回退自动签名"
+            exit 0
+          fi
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          echo "== profile name =="
+          /usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist" || true
+          echo "== profile entitlements =="
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements' "$RUNNER_TEMP/profile.plist" || true
+          echo "== app entitlements =="
+          cat src/ios/Runner/Runner.entitlements || true
+
       - name: Build IPA
         if: steps.signing.outputs.skip != 'true'
         working-directory: src
