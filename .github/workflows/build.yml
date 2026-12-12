@@ -89,6 +89,26 @@ jobs:
         with:
           name: source-workspace
           path: .
+      # windows-latest 的 Git Bash 不自带 unzip，而 flutter-action 在 Windows 上检测到
+      # bash 时会把 setup 脚本交给 bash 执行（setup.sh 内部用 unzip 解压 Flutter SDK），
+      # 缺少时会直接失败：setup.sh: line 54: unzip: command not found。
+      # 这里先补齐 unzip，并额外复制到 Git 的 /usr/bin（Git Bash 的 PATH 必含该目录，
+      # 避免同一 job 内 PATH 未刷新的情况），最后打印版本确认可用。
+      - name: Install unzip for flutter-action
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          "$env:ChocolateyInstall\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $src = @(
+            (Join-Path $env:ChocolateyInstall 'lib\unzip\tools\unzip.exe'),
+            (Join-Path $env:ChocolateyInstall 'bin\unzip.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($src) {
+            Copy-Item $src 'C:\Program Files\Git\usr\bin\unzip.exe' -Force
+            & 'C:\Program Files\Git\usr\bin\unzip.exe' -v | Select-Object -First 1
+          } else {
+            Write-Error 'unzip 安装失败，flutter-action 可能继续报 unzip: command not found'
+          }
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
