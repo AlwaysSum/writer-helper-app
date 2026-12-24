@@ -41,6 +41,10 @@ on:
         required: false
         type: boolean
         default: false
+      macos_runner:
+        description: macOS runner 标签（默认 Intel 池 macos-26-intel，避开 arm64 排队）
+        required: false
+        default: macos-26-intel
   push:
     tags:
       - 'v*'
@@ -151,7 +155,7 @@ jobs:
   # ------------------------------------------------------------------
   macos:
     needs: prepare
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.macos_runner || 'macos-26-intel' }}
     if: |
       github.event_name != 'workflow_dispatch' ||
       github.event.inputs.build_macos == 'true'
@@ -213,7 +217,7 @@ jobs:
   # ------------------------------------------------------------------
   ios:
     needs: prepare
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.macos_runner || 'macos-26-intel' }}
     if: |
       github.event_name != 'workflow_dispatch' ||
       github.event.inputs.build_ios == 'true'
